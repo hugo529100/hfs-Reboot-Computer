@@ -1,6 +1,6 @@
 # Reboot-Computer (HFS plugin)
 
-Reboots the **whole Windows computer** from the HFS admin panel, next to
+Reboots the **whole computer** (Windows or Linux) from the HFS admin panel, next to
 **Restart-Server** (which only restarts `hfs.exe`). Same simple shape as
 Restart-Server: one button plus its own daily schedule list.
 
@@ -23,9 +23,20 @@ C:\0THER\HFS3\plugins\Reboot-Computer\
 **One click asks for confirmation, then reboots immediately.** There is no
 typed word, no countdown and no shutdown comment/notice. The OK button sends:
 
+Windows:
+
 ```
 shutdown.exe /r /t 0 /d p:4:1 [/f]
 ```
+
+Linux:
+
+```
+/sbin/reboot
+```
+
+The Linux command is looked up in `/sbin`, `/usr/sbin`, `/bin`, `/usr/bin`.
+The Windows-only `/f` option does not apply on Linux.
 
 The page loses its connection while the machine goes down; after the reboot
 start HFS again (or keep it in the Windows startup list).
@@ -37,7 +48,7 @@ Only the optional `/f` is configurable, under
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Force close applications (/f) | off | close programs without "save your work" prompts |
+| Force close applications (/f) | off | Windows only: close programs without "save your work" prompts |
 
 ## Scheduled reboots
 
@@ -93,9 +104,10 @@ API calls.
 
 ## Requirements
 
-* Windows only (the plugin refuses to run elsewhere).
+* Windows and Linux.
 * Any account with the standard Windows *shut down the system* right; HFS runs
-  as Administrator here. No extra elevation is requested.
+  as Administrator here. On Linux the server process needs root (or the
+  appropriate permission) to run `reboot`.
 
 ## 中文摘要
 
@@ -103,11 +115,13 @@ API calls.
 「Reboot Computer」按鈕，下面是本外掛自己的「Reboot schedules」排程清單
 （可設定每日時間與星期、新增／刪除、暫停）。
 
-按一下會先跳出「確定／取消」對話框，確定後**立即重啓**：
+按一下會先跳出「確定／取消」對話框，確定後**立即重啓**（Windows）：
 
 ```
 shutdown.exe /r /t 0 /d p:4:1 [/f]
 ```
+
+Linux 則執行 `/sbin/reboot`。Windows 的 `/f` 設定不適用於 Linux。
 
 沒有輸入確認字、沒有倒數、沒有關機提示。只有 `/f`（強制關閉程式）可在
 **Plugins → Reboot-Computer → Options** 設定。
