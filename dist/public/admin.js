@@ -23,6 +23,7 @@
     var BTN_ID = 'hfs-reboot-computer-btn'
     var PANEL_ID = 'hfs-reboot-computer-panel'
     var RESTART_BTN_ID = 'hfs-restart-server-btn'
+    var SHUTDOWN_BTN_ID = 'hfs-shutdown-server-btn'
     var LABEL = 'Reboot Computer'
     var LABEL_BUSY = 'Rebooting…'
     var CONFIRM_WORD = 'REBOOT'
@@ -164,6 +165,10 @@
     // ---------------------------------------------------------------- button
 
     function findAnchor() {
+        // Keep Reboot Computer after Shutdown Server when that new button exists
+        // (insertion order can vary because plugins load in any order).
+        var shutdown = document.getElementById(SHUTDOWN_BTN_ID)
+        if (shutdown && shutdown.parentNode) return shutdown
         var restart = document.getElementById(RESTART_BTN_ID)
         if (restart && restart.parentNode) return restart
         return findQuitButton()
@@ -177,7 +182,7 @@
         btn.disabled = false
         if (btn.removeAttribute) btn.removeAttribute('aria-label')
         btn.setAttribute('aria-label', 'Reboot the computer')
-        btn.title = 'Reboot the whole Windows machine (shutdown.exe /r /t 0)'
+        btn.title = 'Reboot the whole computer (Windows shutdown.exe or Linux reboot)'
         btn.style.background = DANGER
         btn.style.color = '#fff'
         btn.style.opacity = '1'
@@ -509,7 +514,7 @@
         }
 
         panel.appendChild(el('div', 'font-size:10.5px;opacity:.45;margin-top:7px;line-height:1.4;',
-            'Force close (/f): Plugins › Reboot-Computer › Options.'))
+            'Force close (/f, Windows only): Plugins › Reboot-Computer › Options.'))
 
         if (focus) restoreFocus(panel, focus)
     }

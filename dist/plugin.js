@@ -6,8 +6,8 @@
 // Adds a "Reboot Computer" button to the admin logout page and a compact list
 // of daily reboot schedules, in the same spirit as Restart-Server.
 //
-//  * one click reboots immediately: `shutdown.exe /r /t 0 /d p:4:1 [/f]`
-//    (no countdown notice, no shutdown comment, no confirmation dialog)
+//  * one click reboots immediately: `shutdown.exe /r /t 0 /d p:4:1 [/f]` on
+//    Windows, `/sbin/reboot` on Linux (no countdown notice or shutdown comment)
 //  * schedules are defined and stored by this plugin itself
 //    (storage/schedules.json), independent from Restart-Server
 //  * force-close (/f) is a plugin setting (Plugins -> Reboot-Computer -> Options)
@@ -35,9 +35,9 @@ const MAX_LOG_BYTES = 200 * 1024
 const MAX_AUDIT_BYTES = 512 * 1024
 const SAFETY_FLAG_NAME = 'BLOCK-REBOOT'
 
-exports.version = 4.2
+exports.version = 4.3
 exports.apiRequired = 13
-exports.description = "Adds a 'Reboot Computer' button and daily reboot schedules to the admin logout page. One click asks for confirmation and then reboots the whole Windows machine immediately through shutdown.exe."
+exports.description = "Adds a 'Reboot Computer' button and daily reboot schedules to the admin logout page. One click asks for confirmation and then reboots the whole computer immediately: shutdown.exe on Windows, /sbin/reboot on Linux."
 exports.repo = "hugo529100/hfs-Reboot-Computer"
 
 exports.config = {
@@ -46,7 +46,7 @@ exports.config = {
         label: 'Force close applications (/f)',
         defaultValue: false,
         xs: 12,
-        helperText: 'Adds /f: programs are closed without asking to save their work.',
+        helperText: 'Windows only: adds /f so programs are closed without asking to save their work. Ignored on Linux.',
     },
 }
 
@@ -108,6 +108,9 @@ exports.init = api => {
     function isAdminRequest(ctx) {
         if (!ctx) return false
         try {
+            if (typeof api.ctxAdminAccess === 'function' && api.ctxAdminAccess(ctx)) return true
+        } catch { }
+        try {
             if (api.ctxBelongsTo(ctx, ['admin'])) return true
         } catch { }
         try {
@@ -135,6 +138,17 @@ exports.init = api => {
         return path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'shutdown.exe')
     }
 
+    // Locate a Linux system command in the usual sbin/bin directories.
+    function findLinuxExe(name) {
+        for (const dir of ['/sbin', '/usr/sbin', '/bin', '/usr/bin']) {
+            const candidate = path.join(dir, name)
+            try {
+                if (fs.statSync(candidate).isFile()) return candidate
+            } catch { }
+        }
+        return ''
+    }
+
     // -------------------------------------------------------------- settings
 
     function currentSettings() {
@@ -147,6 +161,17 @@ exports.init = api => {
 
     function buildPlan() {
         const settings = currentSettings()
+        if (process.platform === 'linux') {
+            const exe = findLinuxExe('reboot')
+            const args = []
+            return {
+                exe,
+                args,
+                display: exe ? formatCommand(exe, args) : 'reboot (command not found)',
+                forceApps: false,
+                platform: 'linux',
+            }
+        }
         const args = ['/r', '/t', '0', '/d', 'p:4:1']
         if (settings.forceApps) args.push('/f')
         return {
@@ -154,6 +179,7 @@ exports.init = api => {
             args,
             display: formatCommand(shutdownExe(), args),
             forceApps: settings.forceApps,
+            platform: 'win32',
         }
     }
 
@@ -316,8 +342,8 @@ exports.init = api => {
 
     // Issue an immediate reboot; storage/BLOCK-REBOOT is the only exception.
     async function performReboot(reason) {
-        if (process.platform !== 'win32')
-            throw Error('Reboot-Computer supports Windows only')
+        if (process.platform !== 'win32' && process.platform !== 'linux')
+            throw Error('Reboot-Computer supports Windows and Linux only')
         if (rebooting)
             return { ok: true, already: true, pid: process.pid }
         rebooting = true
@@ -345,11 +371,13 @@ exports.init = api => {
                 }
             }
 
+            if (!plan.exe)
+                throw Error('reboot command not found in /sbin, /usr/sbin, /bin or /usr/bin')
             const result = await runCommand(plan.exe, plan.args, 30000)
             if (!result.ok) {
                 audit(`FAIL  reason=${reason}  ${plan.display}  code=${result.code ?? ''} ${result.error || ''} ${result.stderr || ''}`)
                 throw Error(result.error
-                    || `shutdown.exe failed with code ${result.code}${result.stderr ? ': ' + result.stderr : ''}`)
+                    || `${path.basename(plan.exe)} failed with code ${result.code}${result.stderr ? ': ' + result.stderr : ''}`)
             }
 
             const entry = recordHistory({
@@ -450,7 +478,7 @@ exports.init = api => {
             blocked: safety.blocked,
             safety,
             plan,
-            willExecute: process.platform === 'win32' && !safety.blocked,
+            willExecute: (process.platform === 'win32' || process.platform === 'linux') && !safety.blocked,
             notes: [
                 'This endpoint never executes anything; it only builds the command line.',
                 safety.blocked
